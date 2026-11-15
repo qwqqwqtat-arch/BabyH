@@ -1,0 +1,20 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const elements=new Map();const el=()=>({textContent:'',hidden:false,innerHTML:'',classList:{toggle(){}},addEventListener(){},showModal(){},close(){}});
+const context={console,localStorage:{getItem:()=>null,setItem(){}},document:{querySelector(s){if(!elements.has(s))elements.set(s,el());return elements.get(s)},querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},location:{hash:''},crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout,Blob,Uint8Array,atob,URL};
+vm.createContext(context);const script=fs.readFileSync('topics.js','utf8')+'\n'+fs.readFileSync('app.js','utf8').replace(/page=Object\.hasOwn\(labels,location\.hash\.slice\(1\)\).*?render\(\);\s*$/s,'');vm.runInContext(script,context);
+function run(s){return vm.runInContext(s,context)}
+assert.equal(run('TOPICS.length'),119);assert.equal(run('new Set(TOPICS.map(t=>t.id)).size'),119);
+assert.equal(run('validData(blank())'),true);assert.equal(run('validData({...blank(),answers:[]})'),false);
+assert.equal(run('validData({...blank(),stories:[{id:"x"}]})'),false);
+context.unsafe='<img onerror=1>"';assert.equal(run('esc(unsafe)'),'&lt;img onerror=1&gt;&quot;');
+assert.equal(run('themes("likes growing plants").includes("挑战改变")'),false);
+assert.equal(run('themes("learning a new skill").includes("学习成长")'),true);
+assert.equal(run('formatTime(120000)'),'02:00');
+run('db.studioText="First sentence. Second sentence!\\nThird sentence?"');assert.equal(run('sentences().length'),3);
+run('query="";part="part1";category="all";source="all"');assert.equal(run('filteredTopics().length'),44);
+run('part="part23"');assert.equal(run('filteredTopics().length'),75);
+run('db.stories=[{id:"test",title:"朋友教我技能",background:"",event:"",turn:"",result:"",english:"",tags:["学习成长"],links:[]}]');
+assert.equal(run('candidates(db.stories[0]).some(x=>x.t.id==="t049")'),true);
+run('db.stories[0].links.push({id:"t049",note:"突出耐心"})');assert.equal(run('candidates(db.stories[0]).some(x=>x.t.id==="t049")'),false);
+assert.equal(run('validData(JSON.parse(JSON.stringify(db)))'),true);
+(async()=>{const data=run('JSON.parse(JSON.stringify(db))');await context.importData({text:async()=>JSON.stringify({format:'speaking-studio-plus-backup',data,recordings:[{id:'audio1',title:'test',created:1,duration:2,mode:'shadow',data:'data:audio/webm;codecs=opus;base64,AQID'}]})});assert.ok(elements.get('#confirm-import')?.onclick,'opus audio backup accepted');console.log('PASS: 15 checks — topic counts, data validation, escaping, search, tags, links, sentences, timer, backup with Opus audio.');})();
