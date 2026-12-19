@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const elements=new Map();const el=()=>({textContent:'',hidden:false,innerHTML:'',classList:{toggle(){}},addEventListener(){},showModal(){},close(){}});
 const context={console,localStorage:{getItem:()=>null,setItem(){}},document:{querySelector(s){if(!elements.has(s))elements.set(s,el());return elements.get(s)},querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},location:{hash:''},crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout,Blob,Uint8Array,atob,URL};
-vm.createContext(context);const script=fs.readFileSync('topics.js','utf8')+'\n'+fs.readFileSync('app.js','utf8').replace(/page=Object\.hasOwn\(labels,location\.hash\.slice\(1\)\).*?render\(\);\s*$/s,'');vm.runInContext(script,context);
+vm.createContext(context);const script=fs.readFileSync('topics.js','utf8')+'\n'+fs.readFileSync('ideas.js','utf8')+'\n'+fs.readFileSync('app.js','utf8').replace(/page=Object\.hasOwn\(labels,location\.hash\.slice\(1\)\).*?render\(\);\s*$/s,'');vm.runInContext(script,context);
 function run(s){return vm.runInContext(s,context)}
 assert.equal(run('TOPICS.length'),119);assert.equal(run('new Set(TOPICS.map(t=>t.id)).size'),119);
 assert.equal(run('validData(blank())'),true);assert.equal(run('validData({...blank(),answers:[]})'),false);
@@ -17,4 +17,35 @@ run('db.stories=[{id:"test",title:"朋友教我技能",background:"",event:"",tu
 assert.equal(run('candidates(db.stories[0]).some(x=>x.t.id==="t049")'),true);
 run('db.stories[0].links.push({id:"t049",note:"突出耐心"})');assert.equal(run('candidates(db.stories[0]).some(x=>x.t.id==="t049")'),false);
 assert.equal(run('validData(JSON.parse(JSON.stringify(db)))'),true);
-(async()=>{const data=run('JSON.parse(JSON.stringify(db))');await context.importData({text:async()=>JSON.stringify({format:'speaking-studio-plus-backup',data,recordings:[{id:'audio1',title:'test',created:1,duration:2,mode:'shadow',data:'data:audio/webm;codecs=opus;base64,AQID'}]})});assert.ok(elements.get('#confirm-import')?.onclick,'opus audio backup accepted');console.log('PASS: 15 checks — topic counts, data validation, escaping, search, tags, links, sentences, timer, backup with Opus audio.');})();
+function idsFor(text, expand = true) {
+  context.searchText = text;
+  context.expandWordsInTest = expand;
+  return Array.from(run('searchTopics(TOPICS, searchTerms(searchText,expandWordsInTest)).map(r=>r.t.id)'));
+}
+const travelIds = idsFor('旅行');
+for (const word of ['TRIP', '旅游', 'journeys', 'vacation']) assert.deepEqual(idsFor(word), travelIds);
+assert.ok(travelIds.includes('t068') && travelIds.includes('t097') && travelIds.includes('t116'));
+assert.ok(!idsFor('旅行', false).includes('t097'));
+assert.deepEqual(idsFor('和闺蜜一起旅行'), idsFor('best friend, trip'));
+assert.deepEqual(idsFor('朋友 旅行'), idsFor('闺蜜 trip'));
+assert.ok(idsFor('生日聚会').includes('t114'));
+assert.ok(idsFor('摄影').includes('t045'));
+assert.ok(!idsFor('art').includes('t073'));
+assert.equal(run('searchTerms("gift")[0].match("gifted artist")'), null);
+assert.equal(run('searchTerms("朋友,好友,best friend").length'), 1);
+assert.ok(run('searchTopics(TOPICS,searchTerms("朋友 trip"),{any:true}).length') >= travelIds.length);
+assert.equal(run('validData({...blank(),wordGroups:[{id:"invalid",words:["oops"]}]})'), false);
+run('db.wordGroups = [{id:"custom",words:["北海道","Sapporo","小樽","C++"]}]; db.answers["t045:cue"]="First photo taken in Sapporo"');
+assert.deepEqual(idsFor('小樽'), ['t045']);
+assert.deepEqual(idsFor('C++'), ['t045']);
+run('db.stories[0].links[0].note="小樽的照片"');
+assert.ok(idsFor('北海道').includes('t049'));
+run('db.stories[0].english="My bestie gave me a present"; db.stories[0].links[0].note=""');
+assert.ok(idsFor('礼物').includes('t049'));
+assert.equal(run('searchTopics(TOPICS, searchTerms("gift"))[0].hits[0].label'), '故事卡');
+assert.equal(run('validData(JSON.parse(JSON.stringify(db)))'), true);
+run('db=blank();part="all";source="all";category="all";query=""');
+assert.equal(run('filteredTopics().length'),119);
+assert.equal(run('builtInFamilies.every(f => searchTopics(TOPICS,[f]).length > 0)'), true);
+assert.equal(run('Object.values(storyAngles).every(map=>Object.keys(map).every(title=>TOPICS.some(t=>t.title===title)))'), true);
+(async()=>{const data=run('JSON.parse(JSON.stringify(db))');await context.importData({text:async()=>JSON.stringify({format:'speaking-studio-plus-backup',data,recordings:[{id:'audio1',title:'test',created:1,duration:2,mode:'shadow',data:'data:audio/webm;codecs=opus;base64,AQID'}]})});assert.ok(elements.get('#confirm-import')?.onclick,'opus audio backup accepted');console.log('PASS: topic counts, bilingual search, custom groups, data validation, escaping, search, tags, links, sentences, timer, backup with Opus audio.');})();
